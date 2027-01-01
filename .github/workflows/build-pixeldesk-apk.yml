@@ -110,8 +110,8 @@ jobs:
         if: failure() && steps.build_apk.outcome != 'success'
         run: |
           echo "=== CONTEXT AROUND FAILURE ==="
-grep -n -C 25 "FAILURE: Build failed with an exception" /tmp/flutter-build.log | head -n 90 || true
-echo "=== FAILURE LINES ==="'
+          grep -n -C 25 "FAILURE: Build failed with an exception" /tmp/flutter-build.log | head -n 90 || true
+          echo "=== FAILURE LINES ==="
           grep -nE "FAILURE:|Where:|What went wrong|Caused by:|error:|Exception:|Execution failed for task" /tmp/flutter-build.log | tail -n 80 || true
           echo "=== LAST 60 LINES ==="
           tail -n 60 /tmp/flutter-build.log || true
