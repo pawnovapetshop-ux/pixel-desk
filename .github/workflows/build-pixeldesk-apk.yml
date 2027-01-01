@@ -96,16 +96,15 @@ jobs:
         id: build_apk
         working-directory: flutter
         run: |
-          set -euo pipefail
-          flutter pub get
           set +e
-flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation -v > /tmp/flutter-build.log 2>&1
-RC=$?
-echo "=== FILTERED ERRORS ==="
-grep -nE "FAILURE:|What went wrong|Caused by:|ApplicationExtension|getDefaultConfig|Execution failed|Could not|Plugin.*failed|error:" /tmp/flutter-build.log | head -n 60 || true
-exit $RC
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation -v > /tmp/flutter-build.log 2>&1
+          RC=$?
+          echo "=== FILTERED ERRORS ==="
+          grep -nE "FAILURE:|What went wrong|Caused by:|ApplicationExtension|getDefaultConfig|Execution failed|Could not|Plugin.*failed|error:" /tmp/flutter-build.log | head -n 60 || true
           echo "=== APK OUTPUTS ==="
           find .. -name "*.apk" -type f 2>/dev/null || true
+          exit $RC
 
       - name: Print build failure summary
         if: failure() && steps.build_apk.outcome != 'success'
@@ -115,23 +114,6 @@ exit $RC
           echo "=== LAST 60 LINES ==="
           tail -n 60 /tmp/flutter-build.log || true
 
-      - name: Print Gradle stacktrace on failure
-        if: failure() && steps.build_apk.outcome != 'success'
-        working-directory: flutter/android
-        run: |
-          ./gradlew assembleRelease --stacktrace --console=plain --offline > /tmp/gradle-trace.log 2>&1 || true
-          grep -B 2 -A 15 "ApplicationExtension.getDefaultConfig" /tmp/gradle-trace.log || tail -n 50 /tmp/gradle-trace.log
-
-      - name: Diagnose getDefaultConfig failure
-        if: failure()
-        run: |
-          set -u
-          echo "=== ANDROID GRADLE FILES ==="
-          find flutter/android -maxdepth 4 \( -name "build.gradle*" -o -name "settings.gradle*" \) | sort
-          echo "=== STACKTRACE ==="
-          (cd flutter/android && ./gradlew assembleRelease --stacktrace --console=plain 2>&1) | tee /tmp/gradle-full.log | grep -nE "FAILURE:|Caused by:|getDefaultConfig|ApplicationExtension|Could not create|Plugin|script compilation error|BUILD FAILED" | head -n 80 || true
-          echo "=== TAIL ==="
-          tail -n 40 /tmp/gradle-full.log || true
       - name: Upload APK Artifact
         if: steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
