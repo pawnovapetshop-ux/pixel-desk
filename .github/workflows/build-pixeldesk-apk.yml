@@ -63,6 +63,14 @@ jobs:
       - name: Configure Flutter JDK
         run: flutter config --jdk-dir "$JAVA_HOME"
 
+      - name: Inspect Android Gradle config
+        working-directory: flutter
+        run: |
+          echo "--- gradle-wrapper.properties ---"
+          cat android/gradle/wrapper/gradle-wrapper.properties || true
+          echo "--- build.gradle (lines 35-70) ---"
+          nl -ba android/build.gradle | sed -n '35,70p' || true
+
       - name: Build Android APK
         working-directory: flutter
         run: |
