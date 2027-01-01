@@ -117,6 +117,16 @@ jobs:
           ./gradlew assembleRelease --stacktrace --console=plain --offline > /tmp/gradle-trace.log 2>&1 || true
           grep -B 2 -A 15 "ApplicationExtension.getDefaultConfig" /tmp/gradle-trace.log || tail -n 50 /tmp/gradle-trace.log
 
+      - name: Diagnose getDefaultConfig failure
+        if: failure()
+        run: |
+          set -u
+          echo "=== ANDROID GRADLE FILES ==="
+          find flutter/android -maxdepth 4 \( -name "build.gradle*" -o -name "settings.gradle*" \) | sort
+          echo "=== STACKTRACE ==="
+          (cd flutter/android && ./gradlew assembleRelease --stacktrace --console=plain 2>&1) | tee /tmp/gradle-full.log | grep -nE "FAILURE:|Caused by:|getDefaultConfig|ApplicationExtension|Could not create|Plugin|script compilation error|BUILD FAILED" | head -n 80 || true
+          echo "=== TAIL ==="
+          tail -n 40 /tmp/gradle-full.log || true
       - name: Upload APK Artifact
         if: steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
