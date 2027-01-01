@@ -75,11 +75,7 @@ jobs:
         working-directory: flutter
         run: |
           flutter pub get
-          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation || {
-            echo "=== RETRY WITH STACKTRACE ==="
-            flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation --stacktrace | tail -n 120
-            exit 1
-          }
+          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation -v | tail -n 120
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
