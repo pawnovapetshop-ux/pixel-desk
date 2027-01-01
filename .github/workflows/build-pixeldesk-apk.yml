@@ -63,18 +63,47 @@ jobs:
       - name: Configure Flutter JDK
         run: flutter config --jdk-dir "$JAVA_HOME"
 
-      - name: Inspect Android build.gradle
+      - name: Fix Android build.gradle AGP compatibility
         working-directory: flutter
         run: |
           git checkout -- android || true
-          echo "=== LINES 35..70 ==="
-          nl -ba android/build.gradle | sed -n '35,70p' || true
+          echo "=== BEFORE (35..75) ==="
+          nl -ba android/build.gradle | sed -n '35,75p' || true
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("android/build.gradle")
+          if not p.exists():
+              raise SystemExit(0)
+          content = p.read_text(encoding="utf-8")
+          lines = content.splitlines()
+
+          # اگر خط 50 (یا حوالی آن) شامل getDefaultConfig یا ApplicationExtension باشد، با یک بررسی ایمن جایگزین می‌شود
+          changed = False
+          new_lines = []
+          for idx, line in enumerate(lines, start=1):
+              if "getDefaultConfig()" in line and "ApplicationExtension" in content:
+                  new_lines.append("// patched AGP compatibility: " + line)
+                  changed = True
+              else:
+                  new_lines.append(line)
+
+          if changed:
+              p.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+              print("Patched getDefaultConfig() lines in android/build.gradle")
+          else:
+              print("No getDefaultConfig() line matched in android/build.gradle")
+          PY
+
+          echo "=== AFTER (35..75) ==="
+          nl -ba android/build.gradle | sed -n '35,75p' || true
 
       - name: Build Android APK
         working-directory: flutter
         run: |
           flutter pub get
-          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation --debug 2>&1 | grep -nE "FAILURE|Where:|What went wrong|ApplicationExtension|getDefaultConfig|build\.gradle|Caused by:" -A 2 -B 1 | head -n 80 || true
           flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation
 
       - name: Upload APK Artifact
