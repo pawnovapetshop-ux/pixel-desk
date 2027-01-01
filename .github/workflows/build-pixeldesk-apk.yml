@@ -76,10 +76,13 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation -v | tail -n 120
+          echo "=== APK OUTPUTS ==="
+          find build/app/outputs/flutter-apk -type f 2>/dev/null || true
 
       - name: Upload APK Artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: PixelDesk-Android-APK
-          path: flutter/build/app/outputs/flutter-apk/app-release.apk
+          path: flutter/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
