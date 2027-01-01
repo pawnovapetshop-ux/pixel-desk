@@ -16,6 +16,7 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_FLUTTER_VERSION: "3.24.5"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,11 +34,21 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - name: Setup Flutter
+      - name: Setup Flutter 3.24.5
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          channel: "stable"
+          flutter-version: ${{ env.ANDROID_FLUTTER_VERSION }}
           cache: true
+
+      - name: Patch Flutter SDK (RustDesk)
+        run: |
+          set -e
+          PATCH_FILE="${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+          if [ -f "$PATCH_FILE" ]; then
+            FLUTTER_DIR="$(dirname "$(dirname "$(which flutter)")")"
+            git -C "$FLUTTER_DIR" apply --check "$PATCH_FILE" 2>/dev/null && git -C "$FLUTTER_DIR" apply "$PATCH_FILE" || true
+          fi
 
       - name: Setup Android SDK & NDK
         run: |
@@ -64,33 +75,18 @@ jobs:
         with:
           workspaces: "!flutter"
 
-      - name: Configure Flutter JDK
-        run: flutter config --jdk-dir "$JAVA_HOME"
-
-      - name: Patch and inspect build.gradle line 50
-        working-directory: flutter
+      - name: Configure Flutter JDK & Gradle props
         run: |
           set -e
-          echo "=== Line 50 context (before) ==="
-          nl -ba android/build.gradle | sed -n '35,65p' || true
-
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("android/build.gradle")
-          if p.exists():
-              lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
-              if len(lines) >= 50:
-                  target = lines[49]
-                  print(f"LINE 50: {target!r}")
-                  if "defaultConfig" in target or "ApplicationExtension" in target:
-                      lines[49] = "// patched line 50: " + target
-                      p.write_text("".join(lines), encoding="utf-8")
-                      print("Commented out line 50 for verification")
-          PY
-
-          echo "=== Line 50 context (after) ==="
-          nl -ba android/build.gradle | sed -n '35,65p' || true
+          flutter config --jdk-dir "$JAVA_HOME"
+          NDK_DIR="$ANDROID_HOME/ndk/26.3.11579264"
+          mkdir -p flutter/android/app/src/main/jniLibs/arm64-v8a
+          if [ -f "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" ]; then
+            cp "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" flutter/android/app/src/main/jniLibs/arm64-v8a/
+          fi
+          if [ -f flutter/android/gradle.properties ]; then
+            sed -i "s/org.gradle.jvmargs=-Xmx1024M/org.gradle.jvmargs=-Xmx2g/g" flutter/android/gradle.properties
+          fi
 
       - name: Build Android APK
         id: build_apk
@@ -98,23 +94,15 @@ jobs:
         run: |
           set +e
           flutter pub get
-          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation -v > /tmp/flutter-build.log 2>&1
+          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation > /tmp/flutter-build.log 2>&1
           RC=$?
-          echo "=== FILTERED ERRORS ==="
-          grep -nE "FAILURE:|What went wrong|Caused by:|ApplicationExtension|getDefaultConfig|Execution failed|Could not|Plugin.*failed|error:" /tmp/flutter-build.log | head -n 60 || true
-          echo "=== APK OUTPUTS ==="
-          find .. -name "*.apk" -type f 2>/dev/null || true
+          if [ $RC -ne 0 ]; then
+            echo "=== FAILURE CONTEXT ==="
+            grep -n -C 20 "FAILURE:\|NoSuchMethodError\|Caused by:" /tmp/flutter-build.log | tail -n 100 || true
+            echo "=== TAIL ==="
+            tail -n 60 /tmp/flutter-build.log || true
+          fi
           exit $RC
-
-      - name: Print build failure summary
-        if: failure() && steps.build_apk.outcome != 'success'
-        run: |
-          echo "=== CONTEXT AROUND FAILURE ==="
-          grep -n -C 25 "FAILURE: Build failed with an exception" /tmp/flutter-build.log | head -n 90 || true
-          echo "=== FAILURE LINES ==="
-          grep -nE "FAILURE:|Where:|What went wrong|Caused by:|error:|Exception:|Execution failed for task" /tmp/flutter-build.log | tail -n 80 || true
-          echo "=== LAST 60 LINES ==="
-          tail -n 60 /tmp/flutter-build.log || true
 
       - name: Upload APK Artifact
         if: steps.build_apk.outcome == 'success'
