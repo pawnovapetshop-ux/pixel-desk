@@ -72,6 +72,7 @@ jobs:
           nl -ba android/build.gradle | sed -n '1,90p' || true
 
       - name: Build Android APK
+        id: build_apk
         working-directory: flutter
         run: |
           flutter pub get
@@ -79,8 +80,14 @@ jobs:
           echo "=== APK OUTPUTS ==="
           find build/app/outputs/flutter-apk -type f 2>/dev/null || true
 
+      - name: Inspect missing APK
+        if: failure() && steps.build_apk.outcome != 'success'
+        run: |
+          echo "=== Search for any APK files ==="
+          find . -name "*.apk" 2>/dev/null || true
+
       - name: Upload APK Artifact
-        if: success()
+        if: steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: PixelDesk-Android-APK
