@@ -27,7 +27,6 @@ def configureKotlinJvmTarget = { Project project, String kotlinJvmTarget ->
 allprojects {
     repositories {
         google()
-        jcenter()
         maven { url 'https://jitpack.io' }
     }
 }
