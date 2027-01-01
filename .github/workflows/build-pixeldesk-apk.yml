@@ -17,6 +17,7 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_FLUTTER_VERSION: "3.24.5"
+      FLUTTER_RUST_BRIDGE_VERSION: "1.80.1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -74,6 +75,29 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "!flutter"
+
+      - name: Cache flutter_rust_bridge_codegen
+        uses: actions/cache@v4
+        with:
+          path: /tmp/frb_codegen_bin
+          key: frb-codegen-${{ runner.os }}-${{ env.FLUTTER_RUST_BRIDGE_VERSION }}
+
+      - name: Generate Flutter Rust Bridge
+        run: |
+          set -euo pipefail
+          CODEGEN_BIN="/tmp/frb_codegen_bin/flutter_rust_bridge_codegen"
+          if [ ! -x "$CODEGEN_BIN" ]; then
+            cargo install flutter_rust_bridge_codegen --version "${{ env.FLUTTER_RUST_BRIDGE_VERSION }}" --features "uuid" --locked
+            mkdir -p /tmp/frb_codegen_bin
+            cp "$HOME/.cargo/bin/flutter_rust_bridge_codegen" "$CODEGEN_BIN"
+          fi
+
+          "$CODEGEN_BIN" \
+            --rust-input ./src/flutter_ffi.rs \
+            --dart-output ./flutter/lib/generated_bridge.dart \
+            --c-output /tmp/bridge_generated.h
+
+          test -f ./flutter/lib/generated_bridge.dart
 
       - name: Configure Flutter JDK & Gradle props
         run: |
