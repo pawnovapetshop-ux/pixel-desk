@@ -98,7 +98,12 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get
-          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation -v 2>&1 | tee /tmp/flutter-build.log
+          set +e
+flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation -v > /tmp/flutter-build.log 2>&1
+RC=$?
+echo "=== FILTERED ERRORS ==="
+grep -nE "FAILURE:|What went wrong|Caused by:|ApplicationExtension|getDefaultConfig|Execution failed|Could not|Plugin.*failed|error:" /tmp/flutter-build.log | head -n 60 || true
+exit $RC
           echo "=== APK OUTPUTS ==="
           find .. -name "*.apk" -type f 2>/dev/null || true
 
