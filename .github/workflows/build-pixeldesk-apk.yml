@@ -63,33 +63,22 @@ jobs:
       - name: Configure Flutter JDK
         run: flutter config --jdk-dir "$JAVA_HOME"
 
-      - name: Print build.gradle around line 50
-        working-directory: flutter
-        run: |
-          echo "=== git status ==="
-          git status --short || true
-          echo "=== android/build.gradle (lines 1-90) ==="
-          nl -ba android/build.gradle | sed -n '1,90p' || true
-
       - name: Build Android APK
         id: build_apk
         working-directory: flutter
         run: |
+          set -o pipefail
           flutter pub get
           flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation -v | tail -n 120
           echo "=== APK OUTPUTS ==="
-          find build/app/outputs/flutter-apk -type f 2>/dev/null || true
-
-      - name: Inspect missing APK
-        if: failure() && steps.build_apk.outcome != 'success'
-        run: |
-          echo "=== Search for any APK files ==="
-          find . -name "*.apk" 2>/dev/null || true
+          find .. -name "*.apk" -type f 2>/dev/null || true
 
       - name: Upload APK Artifact
-        if: success() && steps.build_apk.outcome == 'success'
+        if: steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: PixelDesk-Android-APK
-          path: flutter/build/app/outputs/flutter-apk/*.apk
-          if-no-files-found: warn
+          path: |
+            flutter/build/app/outputs/flutter-apk/*.apk
+            **/outputs/apk/**/*.apk
+          if-no-files-found: error
