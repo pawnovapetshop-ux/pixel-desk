@@ -63,20 +63,18 @@ jobs:
       - name: Configure Flutter JDK
         run: flutter config --jdk-dir "$JAVA_HOME"
 
-      - name: Dump Android build.gradle
+      - name: Inspect Android build.gradle
         working-directory: flutter
         run: |
-          echo "=== TOTAL LINES ==="
-          wc -l android/build.gradle || true
-          echo "=== LINES 1..120 ==="
-          nl -ba android/build.gradle | sed -n '1,120p' || true
-          echo "=== MATCHES ==="
-          grep -nE "ApplicationExtension|defaultConfig|getDefaultConfig|plugins|subprojects|allprojects|apply false" android/build.gradle || true
+          git checkout -- android || true
+          echo "=== LINES 35..70 ==="
+          nl -ba android/build.gradle | sed -n '35,70p' || true
 
       - name: Build Android APK
         working-directory: flutter
         run: |
           flutter pub get
+          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation --debug 2>&1 | grep -nE "FAILURE|Where:|What went wrong|ApplicationExtension|getDefaultConfig|build\.gradle|Caused by:" -A 2 -B 1 | head -n 80 || true
           flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation
 
       - name: Upload APK Artifact
