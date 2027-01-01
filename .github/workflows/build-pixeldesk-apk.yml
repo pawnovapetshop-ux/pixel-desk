@@ -63,13 +63,30 @@ jobs:
       - name: Configure Flutter JDK
         run: flutter config --jdk-dir "$JAVA_HOME"
 
-      - name: Inspect build.gradle line 50
+      - name: Patch and inspect build.gradle line 50
         working-directory: flutter
         run: |
-          echo "=== android/build.gradle (lines 1-90) ==="
-          nl -ba android/build.gradle | sed -n '1,90p' || true
-          echo "=== grep AGP / getDefaultConfig ==="
-          grep -nE "agp|android\.application|defaultConfig|kotlin|gradle" android/build.gradle android/settings.gradle android/settings.gradle.kts 2>/dev/null || true
+          set -e
+          echo "=== Line 50 context (before) ==="
+          nl -ba android/build.gradle | sed -n '35,65p' || true
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("android/build.gradle")
+          if p.exists():
+              lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+              if len(lines) >= 50:
+                  target = lines[49]
+                  print(f"LINE 50: {target!r}")
+                  if "defaultConfig" in target or "ApplicationExtension" in target:
+                      lines[49] = "// patched line 50: " + target
+                      p.write_text("".join(lines), encoding="utf-8")
+                      print("Commented out line 50 for verification")
+          PY
+
+          echo "=== Line 50 context (after) ==="
+          nl -ba android/build.gradle | sed -n '35,65p' || true
 
       - name: Build Android APK
         id: build_apk
