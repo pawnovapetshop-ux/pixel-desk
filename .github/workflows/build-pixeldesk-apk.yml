@@ -82,6 +82,10 @@ jobs:
           path: /tmp/frb_codegen_bin
           key: frb-codegen-${{ runner.os }}-${{ env.FLUTTER_RUST_BRIDGE_VERSION }}
 
+      - name: Flutter pub get (before bridge codegen)
+        working-directory: flutter
+        run: flutter pub get
+
       - name: Generate Flutter Rust Bridge
         run: |
           set -euo pipefail
