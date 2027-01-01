@@ -1,17 +1,21 @@
-name: Build Pixel Desk APK
+﻿name: Build Pixel Desk APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - master
 
-permissions:
-  contents: read
+concurrency:
+  group: build-pixeldesk-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-android-apk:
+  build-apk:
     runs-on: ubuntu-latest
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    permissions:
+      contents: read
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,8 +28,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
         with:
           targets: aarch64-linux-android
 
@@ -36,57 +40,13 @@ jobs:
           cache: true
 
       - name: Setup Android SDK & NDK
-        run: |
-          set -e
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
-
-          if [ -z "$SDKMANAGER" ]; then
-            mkdir -p "$ANDROID_HOME/cmdline-tools"
-            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
-            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-extract
-            mv /tmp/cmdline-extract/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
-            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          fi
-
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "ndk;26.3.11579264"
-
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2
+        uses: android-actions/setup-android@v3
         with:
-          workspaces: "!flutter"
-
-      - name: Configure Flutter JDK
-        run: flutter config --jdk-dir "$JAVA_HOME"
-
-      - name: Patch and inspect build.gradle line 50
-        working-directory: flutter
-        run: |
-          set -e
-          echo "=== Line 50 context (before) ==="
-          nl -ba android/build.gradle | sed -n '35,65p' || true
-
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("android/build.gradle")
-          if p.exists():
-              lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
-              if len(lines) >= 50:
-                  target = lines[49]
-                  print(f"LINE 50: {target!r}")
-                  if "defaultConfig" in target or "ApplicationExtension" in target:
-                      lines[49] = "// patched line 50: " + target
-                      p.write_text("".join(lines), encoding="utf-8")
-                      print("Commented out line 50 for verification")
-          PY
-
-          echo "=== Line 50 context (after) ==="
-          nl -ba android/build.gradle | sed -n '35,65p' || true
+          packages: |
+            "platform-tools"
+            "platforms;android-36"
+            "build-tools;36.0.0"
+            "ndk;26.3.11579264"
 
       - name: Build Android APK
         id: build_apk
@@ -94,24 +54,18 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get
-          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation 2>&1 | tee /tmp/flutter-build.log
+          if ! flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation 2>&1 | tee /tmp/flutter-build.log; then
+            echo "=== CAUSES & PLUGIN ERRORS ==="
+            (cd android && ./gradlew assembleRelease --stacktrace --console=plain 2>&1 | grep -E "Caused by:|Execution failed for task|FAILURE:|Could not get unknown property|NoSuchMethodError|flutter_hbb|qr_code_scanner|uni_links|external_path|flutter_keyboard_visibility|sqflite" | head -n 40) || true
+            exit 1
+          fi
           echo "=== APK OUTPUTS ==="
           find .. -name "*.apk" -type f 2>/dev/null || true
 
-      - name: Print build failure summary
-        if: failure() && steps.build_apk.outcome != 'success'
-        run: |
-          echo "=== FAILURE LINES ==="
-          grep -nE "FAILURE:|Where:|What went wrong|Caused by:|error:|Exception:|Execution failed for task" /tmp/flutter-build.log | tail -n 80 || true
-          echo "=== LAST 60 LINES ==="
-          tail -n 60 /tmp/flutter-build.log || true
-
-      - name: Upload APK Artifact
-        if: steps.build_apk.outcome == 'success'
+      - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: PixelDesk-Android-APK
-          path: |
-            flutter/build/app/outputs/flutter-apk/*.apk
-            **/outputs/apk/**/*.apk
+          path: flutter/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
