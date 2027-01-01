@@ -63,19 +63,30 @@ jobs:
       - name: Configure Flutter JDK
         run: flutter config --jdk-dir "$JAVA_HOME"
 
-      - name: Inspect Android Gradle config
+      - name: Inspect and patch Android build.gradle
         working-directory: flutter
         run: |
-          echo "--- gradle-wrapper.properties ---"
-          cat android/gradle/wrapper/gradle-wrapper.properties || true
-          echo "--- build.gradle (lines 40-65) ---"
-          nl -ba android/build.gradle | sed -n '40,65p' || true
+          echo "--- build.gradle around line 50 (before) ---"
+          nl -ba android/build.gradle | sed -n '35,65p' || true
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/build.gradle")
+          text = p.read_text(encoding="utf-8")
+          # اگر subprojects/allprojects به ApplicationExtension یا defaultConfig دسترسی مستقیم دارد، ایمن‌سازی شود
+          if "ApplicationExtension" in text and "defaultConfig" in text:
+              text = text.replace(
+                  "extensions.configure(com.android.build.api.dsl.ApplicationExtension)",
+                  "extensions.findByType(com.android.build.api.dsl.ApplicationExtension)?.with"
+              )
+          p.write_text(text, encoding="utf-8")
+          PY
+          echo "--- build.gradle around line 50 (after) ---"
+          nl -ba android/build.gradle | sed -n '35,65p' || true
 
       - name: Build Android APK
         working-directory: flutter
         run: |
-          git checkout -- android || true
-          flutter pub get
+          flutter pub get --no-example || flutter pub get
           flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation
 
       - name: Upload APK Artifact
