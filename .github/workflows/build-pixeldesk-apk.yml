@@ -63,40 +63,15 @@ jobs:
       - name: Configure Flutter JDK
         run: flutter config --jdk-dir "$JAVA_HOME"
 
-      - name: Inspect and patch Android build.gradle
+      - name: Dump Android build.gradle
         working-directory: flutter
         run: |
-          echo "=== build.gradle lines 35-70 ==="
-          nl -ba android/build.gradle | sed -n '35,70p' || true
-          echo "=== grep ApplicationExtension / defaultConfig ==="
-          grep -nE "ApplicationExtension|defaultConfig|subprojects|allprojects" android/build.gradle || true
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          p = Path("android/build.gradle")
-          text = p.read_text(encoding="utf-8")
-          orig = text
-
-          # جایگزینی الگوهای رایج ناسازگار با AGP در subprojects/allprojects
-          text = re.sub(
-              r"extensions\.configure\s*\(\s*['\"]?com\.android\.build\.api\.dsl\.ApplicationExtension['\"]?\s*\)",
-              "extensions.findByType(com.android.build.api.dsl.ApplicationExtension)",
-              text,
-          )
-          text = re.sub(
-              r"android\s*\{\s*([^}]*defaultConfig[^}]*)\}",
-              lambda m: m.group(0) if "com.android.build.gradle" not in text else m.group(0),
-              text,
-              count=0,
-          )
-
-          if text != orig:
-              p.write_text(text, encoding="utf-8")
-              print("Patched android/build.gradle")
-          else:
-              print("No automatic regex patch applied")
-          PY
+          echo "=== TOTAL LINES ==="
+          wc -l android/build.gradle || true
+          echo "=== LINES 1..120 ==="
+          nl -ba android/build.gradle | sed -n '1,120p' || true
+          echo "=== MATCHES ==="
+          grep -nE "ApplicationExtension|defaultConfig|getDefaultConfig|plugins|subprojects|allprojects|apply false" android/build.gradle || true
 
       - name: Build Android APK
         working-directory: flutter
