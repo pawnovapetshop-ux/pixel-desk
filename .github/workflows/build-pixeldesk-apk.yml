@@ -67,11 +67,19 @@ jobs:
         id: build_apk
         working-directory: flutter
         run: |
-          set -o pipefail
+          set -euo pipefail
           flutter pub get
-          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation -v | tail -n 120
+          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation 2>&1 | tee /tmp/flutter-build.log
           echo "=== APK OUTPUTS ==="
           find .. -name "*.apk" -type f 2>/dev/null || true
+
+      - name: Print build failure summary
+        if: failure() && steps.build_apk.outcome != 'success'
+        run: |
+          echo "=== FAILURE LINES ==="
+          grep -nE "FAILURE:|Where:|What went wrong|Caused by:|error:|Exception:|Execution failed for task" /tmp/flutter-build.log | tail -n 80 || true
+          echo "=== LAST 60 LINES ==="
+          tail -n 60 /tmp/flutter-build.log || true
 
       - name: Upload APK Artifact
         if: steps.build_apk.outcome == 'success'
