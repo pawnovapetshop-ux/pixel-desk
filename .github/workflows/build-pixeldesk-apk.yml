@@ -66,27 +66,42 @@ jobs:
       - name: Inspect and patch Android build.gradle
         working-directory: flutter
         run: |
-          echo "--- build.gradle around line 50 (before) ---"
-          nl -ba android/build.gradle | sed -n '35,65p' || true
+          echo "=== build.gradle lines 35-70 ==="
+          nl -ba android/build.gradle | sed -n '35,70p' || true
+          echo "=== grep ApplicationExtension / defaultConfig ==="
+          grep -nE "ApplicationExtension|defaultConfig|subprojects|allprojects" android/build.gradle || true
           python3 - <<'PY'
           from pathlib import Path
+          import re
+
           p = Path("android/build.gradle")
           text = p.read_text(encoding="utf-8")
-          # اگر subprojects/allprojects به ApplicationExtension یا defaultConfig دسترسی مستقیم دارد، ایمن‌سازی شود
-          if "ApplicationExtension" in text and "defaultConfig" in text:
-              text = text.replace(
-                  "extensions.configure(com.android.build.api.dsl.ApplicationExtension)",
-                  "extensions.findByType(com.android.build.api.dsl.ApplicationExtension)?.with"
-              )
-          p.write_text(text, encoding="utf-8")
+          orig = text
+
+          # جایگزینی الگوهای رایج ناسازگار با AGP در subprojects/allprojects
+          text = re.sub(
+              r"extensions\.configure\s*\(\s*['\"]?com\.android\.build\.api\.dsl\.ApplicationExtension['\"]?\s*\)",
+              "extensions.findByType(com.android.build.api.dsl.ApplicationExtension)",
+              text,
+          )
+          text = re.sub(
+              r"android\s*\{\s*([^}]*defaultConfig[^}]*)\}",
+              lambda m: m.group(0) if "com.android.build.gradle" not in text else m.group(0),
+              text,
+              count=0,
+          )
+
+          if text != orig:
+              p.write_text(text, encoding="utf-8")
+              print("Patched android/build.gradle")
+          else:
+              print("No automatic regex patch applied")
           PY
-          echo "--- build.gradle around line 50 (after) ---"
-          nl -ba android/build.gradle | sed -n '35,65p' || true
 
       - name: Build Android APK
         working-directory: flutter
         run: |
-          flutter pub get --no-example || flutter pub get
+          flutter pub get
           flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation
 
       - name: Upload APK Artifact
