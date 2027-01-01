@@ -32,11 +32,6 @@ jobs:
           api-level: 34
           build-tools: 34.0.0
           ndk: 26.3.11579264
-          packages: |
-            platform-tools
-            platforms;android-34
-            build-tools;34.0.0
-            ndk;26.3.11579264
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
