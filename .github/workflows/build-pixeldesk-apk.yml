@@ -98,7 +98,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get
-          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation 2>&1 | tee /tmp/flutter-build.log
+          flutter build apk --release --target-platform android-arm64 --no-pub --android-skip-build-dependency-validation -v 2>&1 | tee /tmp/flutter-build.log
           echo "=== APK OUTPUTS ==="
           find .. -name "*.apk" -type f 2>/dev/null || true
 
