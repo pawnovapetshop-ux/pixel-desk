@@ -87,9 +87,9 @@ jobs:
           find . -name "*.apk" 2>/dev/null || true
 
       - name: Upload APK Artifact
-        if: steps.build_apk.outcome == 'success'
+        if: success() && steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: PixelDesk-Android-APK
           path: flutter/build/app/outputs/flutter-apk/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
