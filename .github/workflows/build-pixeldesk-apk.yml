@@ -63,20 +63,13 @@ jobs:
       - name: Configure Flutter JDK
         run: flutter config --jdk-dir "$JAVA_HOME"
 
-      - name: Inspect Gradle files
+      - name: Inspect build.gradle line 50
         working-directory: flutter
         run: |
-          echo "=== android/build.gradle (lines 1-120) ==="
-          nl -ba android/build.gradle | sed -n '1,120p' || true
-          echo "=== settings files ==="
-          for f in android/settings.gradle android/settings.gradle.kts; do
-            if [ -f "$f" ]; then
-              echo "--- $f ---"
-              nl -ba "$f" | sed -n '1,100p' || true
-            fi
-          done
-          echo "=== gradle-wrapper.properties ==="
-          cat android/gradle/wrapper/gradle-wrapper.properties 2>/dev/null || true
+          echo "=== android/build.gradle (lines 1-90) ==="
+          nl -ba android/build.gradle | sed -n '1,90p' || true
+          echo "=== grep AGP / getDefaultConfig ==="
+          grep -nE "agp|android\.application|defaultConfig|kotlin|gradle" android/build.gradle android/settings.gradle android/settings.gradle.kts 2>/dev/null || true
 
       - name: Build Android APK
         id: build_apk
